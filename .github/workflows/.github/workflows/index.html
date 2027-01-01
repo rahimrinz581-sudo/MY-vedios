@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<title>Opus-Style Video Studio</title>
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@600;800;900&display=swap" rel="stylesheet">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 1080px; height: 1920px; overflow: hidden;
+    background: #0b0f17; font-family: 'Cairo', sans-serif; color: #f5efe3;
+  }
+  canvas { position: absolute; inset: 0; width: 1080px; height: 1920px; }
+  #overlay {
+    position: absolute; inset: 0; display: flex; flex-direction: column;
+    justify-content: space-between; padding: 110px 76px 128px; pointer-events: none;
+  }
+  .tag {
+    align-self: flex-start; font-size: 32px; font-weight: 800; letter-spacing: 1px;
+    color: #eab354; border-right: 7px solid #d4463c; padding-right: 18px;
+  }
+  .headline {
+    font-size: 96px; font-weight: 900; line-height: 1.12; text-shadow: 0 14px 40px rgba(0,0,0,0.72);
+  }
+  .year {
+    font-size: 162px; font-weight: 900; color: #eab354; letter-spacing: 4px;
+    line-height: 1.0; text-shadow: 0 14px 48px rgba(234,179,84,0.38);
+  }
+  .caption {
+    font-size: 46px; font-weight: 800; line-height: 1.45; color: #f5efe3;
+    background: rgba(10, 14, 24, 0.78); border: 2px solid rgba(234,179,84,0.45);
+    border-radius: 26px; padding: 28px 38px; text-align: center;
+    box-shadow: 0 20px 50px rgba(0,0,0,0.55);
+  }
+  .bar-bg {
+    position: absolute; bottom: 48px; left: 76px; right: 76px; height: 10px;
+    background: rgba(255,255,255,0.16); border-radius: 5px; overflow: hidden;
+  }
+  .bar-fill { height: 100%; background: linear-gradient(90deg, #d4463c, #eab354); width: 0%; }
+</style>
+</head>
+<body>
+<canvas id="c" width="1080" height="1920"></canvas>
+<div id="overlay">
+  <div>
+    <div id="tag" class="tag">أرشيف التاريخ</div>
+    <div id="year" class="year">1939</div>
+    <div id="headline" class="headline">الحرب العالمية الثانية</div>
+  </div>
+  <div id="caption" class="caption">سبتمبر ١٩٣٩: اشتعلت شرارة الصراع في أوروبا</div>
+</div>
+<div class="bar-bg"><div id="bar" class="bar-fill"></div></div>
+
+<script>
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+const W = 1080, H = 1920, DUR = 15.0;
+
+const elTag = document.getElementById('tag');
+const elYear = document.getElementById('year');
+const elHead = document.getElementById('headline');
+const elCap = document.getElementById('caption');
+const elBar = document.getElementById('bar');
+
+const clamp = (x, a=0, b=1) => Math.max(a, Math.min(b, x));
+const easeOut = (x) => 1 - Math.pow(1 - clamp(x), 3);
+const lerp = (a, b, t) => a + (b - a) * t;
+
+const scenes = [
+  { start: 0,    end: 3.0,  tag: 'الفصل 01', year: '1939', head: 'شرارة الحرب',   cap: 'سبتمبر ١٩٣٩: بداية أوسع صراع بشري',    accent: '#d4463c', mode: 'radar' },
+  { start: 3.0,  end: 6.0,  tag: 'الفصل 02', year: '1940', head: 'اتساع الجبهات', cap: 'براً وبحراً وجواً عبر ثلاث قارات',      accent: '#5e92b8', mode: 'planes' },
+  { start: 6.0,  end: 9.0,  tag: 'الفصل 03', year: '1942', head: 'نقطة التحوّل',  cap: 'معارك فاصلة قلبت موازين القوة',         accent: '#eab354', mode: 'storm' },
+  { start: 9.0,  end: 12.0, tag: 'الفصل 04', year: '1944', head: 'طريق الحسم',    cap: 'انهيار الجبهات وتسارع النهاية',         accent: '#7bb5d9', mode: 'graph' },
+  { start: 12.0, end: 15.0, tag: 'الفصل 05', year: '1945', head: 'نهاية الحرب',   cap: 'لتبقى ذكرى تدعو دائماً إلى السلام',     accent: '#f4ca76', mode: 'dawn' },
+];
+
+let seed = 42;
+function rand() { seed = (seed * 1664525 + 1013904223) % 4294967296; return seed / 4294967296; }
+const particles = Array.from({ length: 120 }, () => ({
+  x: rand() * W, y: rand() * H, r: 2 + rand() * 5.5, spd: 55 + rand() * 130, ph: rand() * Math.PI * 2
+}));
+
+function drawPlane(x, y, s, tilt, t) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(tilt);
+  ctx.scale(s, s);
+  const g = ctx.createLinearGradient(-240, 0, -20, 0);
+  g.addColorStop(0, 'rgba(245,239,227,0)');
+  g.addColorStop(1, 'rgba(245,239,227,0.42)');
+  ctx.strokeStyle = g;
+  ctx.lineWidth = 8;
+  ctx.beginPath(); ctx.moveTo(-240, 0); ctx.lineTo(-20, 0); ctx.stroke();
+
+  ctx.fillStyle = '#0d121c';
+  ctx.beginPath();
+  ctx.moveTo(64, 0); ctx.lineTo(16, -12); ctx.lineTo(-42, -8); ctx.lineTo(-60, -34);
+  ctx.lineTo(-70, -34); ctx.lineTo(-64, 6); ctx.lineTo(18, 10); ctx.closePath(); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(16, 2); ctx.lineTo(-18, 22); ctx.lineTo(-34, 20); ctx.lineTo(-10, 2); ctx.closePath(); ctx.fill();
+
+  const ph = 18 + 14 * Math.abs(Math.sin(t * 40));
+  ctx.strokeStyle = 'rgba(245,239,227,0.75)';
+  ctx.lineWidth = 4;
+  ctx.beginPath(); ctx.moveTo(66, -ph); ctx.lineTo(66, ph); ctx.stroke();
+  ctx.restore();
+}
+
+function drawBird(x, y, s, ph) {
+  const f = Math.sin(ph) * 20;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(s, s);
+  ctx.strokeStyle = 'rgba(255,246,226,0.92)';
+  ctx.lineWidth = 5;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(-30, -4 + f);
+  ctx.quadraticCurveTo(-12, -20 - f * 0.3, 0, 0);
+  ctx.quadraticCurveTo(12, -20 - f * 0.3, 30, -4 + f);
+  ctx.stroke();
+  ctx.restore();
+}
+
+window.seek = function(t) {
+  const s = scenes.find(sc => t >= sc.start && t < sc.end) || scenes[scenes.length - 1];
+  const tl = t - s.start, sd = s.end - s.start;
+  const enter = easeOut(tl / 0.4), exit = easeOut((sd - tl) / 0.35);
+  const alpha = Math.min(enter, exit);
+
+  elTag.textContent = s.tag;
+  elTag.style.borderColor = s.accent;
+  elYear.textContent = s.year;
+  elYear.style.color = s.accent;
+  elHead.textContent = s.head;
+  elCap.textContent = s.cap;
+  elCap.style.borderColor = s.accent + '99';
+
+  const shiftY = (1 - enter) * 52;
+  elYear.style.transform = `translateY(${shiftY}px) scale(${0.92 + 0.08 * enter})`;
+  elHead.style.transform = `translateY(${shiftY * 0.65}px)`;
+  elYear.style.opacity = elHead.style.opacity = elCap.style.opacity = alpha;
+  elBar.style.width = `${(clamp(t / DUR) * 100).toFixed(2)}%`;
+
+  // Sky / background gradient
+  const bg = ctx.createLinearGradient(0, 0, 0, H);
+  if (s.mode === 'dawn') {
+    bg.addColorStop(0, '#141e36'); bg.addColorStop(0.45, '#59425a');
+    bg.addColorStop(0.75, '#d47f52'); bg.addColorStop(1, '#f7cd78');
+  } else if (s.mode === 'storm') {
+    bg.addColorStop(0, '#141722'); bg.addColorStop(0.55, '#472525'); bg.addColorStop(1, '#b86a35');
+  } else {
+    bg.addColorStop(0, '#101829'); bg.addColorStop(0.6, '#1a2538'); bg.addColorStop(1, '#090d16');
+  }
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, W, H);
+
+  // Scene-specific visuals
+  if (s.mode === 'radar') {
+    ctx.save(); ctx.translate(W/2, H*0.56);
+    for (let k = 0; k < 4; k++) {
+      const wt = ((t * 0.65) + k * 0.25) % 1;
+      ctx.beginPath(); ctx.arc(0, 0, 80 + wt * 450, 0, Math.PI * 2);
+      ctx.strokeStyle = s.accent; ctx.globalAlpha = (1 - wt) * 0.7 * alpha; ctx.lineWidth = 5; ctx.stroke();
+    }
+    ctx.rotate(t * 1.4); ctx.globalAlpha = 0.85 * alpha;
+    ctx.strokeStyle = '#eab354'; ctx.lineWidth = 5;
+    ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(420, 0); ctx.stroke();
+    ctx.restore();
+  } else if (s.mode === 'planes') {
+    // Sweeping searchlights
+    for (let i = 0; i < 3; i++) {
+      const bx = 220 + i * 320, ang = -0.35 + Math.sin(t * (1.2 + i * 0.3) + i) * 0.35;
+      const g = ctx.createLinearGradient(bx, H*0.78, bx + Math.sin(ang)*900, 0);
+      g.addColorStop(0, 'rgba(245,235,195,0.28)'); g.addColorStop(1, 'rgba(245,235,195,0)');
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.moveTo(bx - 16, H*0.78); ctx.lineTo(bx + 16, H*0.78);
+      ctx.lineTo(bx + Math.sin(ang)*900 + 110, 0); ctx.lineTo(bx + Math.sin(ang)*900 - 110, 0);
+      ctx.closePath(); ctx.fill();
+    }
+    const lx = lerp(-180, W + 260, tl / sd);
+    drawPlane(lx, H*0.50, 1.8, -0.09, t);
+    drawPlane(lx - 210, H*0.42, 1.25, -0.08, t + 0.4);
+    drawPlane(lx - 270, H*0.60, 1.15, -0.11, t + 0.9);
+  } else if (s.mode === 'storm') {
+    // Flash shake effect
+    const flash = Math.exp(-Math.pow((tl - 1.2) / 0.16, 2));
+    if (flash > 0.05) { ctx.fillStyle = `rgba(255,200,120,${flash * 0.4})`; ctx.fillRect(0, 0, W, H); }
+    ctx.fillStyle = '#0c0e14';
+    const towers = [[40,880,140,700],[200,760,120,820],[360,900,180,680],[580,740,140,840],[760,860,160,720],[940,800,140,780]];
+    for (const [x,y,w,h] of towers) { ctx.fillRect(x, y, w, h); }
+  } else if (s.mode === 'graph') {
+    const gx0 = 110, gx1 = W - 110, gy = H * 0.58;
+    ctx.strokeStyle = 'rgba(255,255,255,0.22)'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(gx0, gy); ctx.lineTo(gx1, gy); ctx.stroke();
+    const prog = easeOut(tl / 2.2);
+    ctx.strokeStyle = s.accent; ctx.lineWidth = 10; ctx.beginPath();
+    for (let i = 0; i <= 80; i++) {
+      const u = (i / 80) * prog;
+      const x = lerp(gx0, gx1, u);
+      const y = gy - (Math.sin(u * Math.PI * 1.4 - 1.2) * 190 + u * 220 - 80);
+      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+  } else if (s.mode === 'dawn') {
+    const sy = lerp(1280, 1020, easeOut(tl / 2.5));
+    const rg = ctx.createRadialGradient(W/2, sy, 30, W/2, sy, 460);
+    rg.addColorStop(0, 'rgba(255,248,215,0.98)'); rg.addColorStop(0.35, 'rgba(248,195,105,0.52)'); rg.addColorStop(1, 'rgba(248,175,85,0)');
+    ctx.fillStyle = rg; ctx.beginPath(); ctx.arc(W/2, sy, 460, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#0f131f'; ctx.fillRect(0, 1260, W, 660);
+    for (let i = 0; i < 6; i++) {
+      const bx = lerp(140 + i*110, 420 + i*85, tl / sd);
+      const by = lerp(1100 - (i%3)*55, 760 - (i%3)*45, easeOut(tl / sd));
+      drawBird(bx, by, 1.0 + (i%3)*0.2, t * 6.5 + i);
+    }
+  }
+
+  // Particles
+  for (const p of particles) {
+    const py = ((p.y - t * p.spd) % H + H) % H;
+    const px = p.x + Math.sin(t * 1.5 + p.ph) * 32;
+    ctx.beginPath(); ctx.arc(px, py, p.r, 0, Math.PI * 2);
+    ctx.fillStyle = s.accent;
+    ctx.globalAlpha = 0.2 + 0.35 * Math.sin(t * 2.8 + p.ph);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+};
+
+window.seek(0);
+</script>
+</body>
+</html>
